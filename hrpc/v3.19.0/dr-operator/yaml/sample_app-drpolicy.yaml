@@ -1,0 +1,37 @@
+apiVersion: hspc.hitachi.com/v1alpha2
+kind: DRPolicy
+metadata:
+  name: sample-app-drpolicy
+spec:
+  pvcSelector:
+    # matchWorkloadLabels:
+    #   - app: sample-app
+    matchNamespaces:
+      - demo-app
+    # matchPvcs:
+    #   - demo-ui-pvc
+    #   - demo-db-pvc
+  drTarget:
+    clusterName: <targetClusterName>
+  replicationMode: sync
+  #copyWorkloadSpec: false
+  consistencyRequired: true
+  consistencyGroupName: spc-<customConsistencyGroupName>
+  #primaryJournalId: 12
+  #secondaryJournalId: 2
+  #unprotectedPvcs:
+  #  - name: demo-ui-pvc
+  #    deleteSvol: false
+  #desiredState: pair
+  readyOrderOfPvcByNamespace:
+    - demo-app
+  # readyOrderOfPvcByLabel:
+  #   - app: sample-app
+  # replicationAttribute: primary
+  #actionsAfterStorageFailover:
+  #  restartWorkload: false
+  actionsOnTarget:
+    - scriptType: shell
+      configMapRef:
+        name: post-failover-script
+        key: run.sh
