@@ -1,0 +1,73 @@
+# =============================================================================
+# Hitachi Storage Plug-in for Containers (HSPC) - ALUA Path Configuration
+# Kind: AluaPathConfig
+# Name: aluapathconfig-sc-40014-01
+# =============================================================================
+#
+# Purpose:
+#   Defines the preferred ALUA storage paths for a specific Kubernetes node
+#   and StorageClass on a Hitachi storage system.
+#
+# Prerequisites:
+#   1. HSPC is installed and running.
+#   2. The target Hitachi storage system is configured with ALUA support.
+#   3. The Kubernetes node is connected to the storage system through the
+#      configured storage ports.
+#   4. The referenced StorageClass must exist in the Kubernetes cluster.
+#   5. The specified node ID, storage serial number, and storage port ID
+#      must match the actual environment configuration.
+#   6. This is a reference manifest file and must be updated with applicable
+#      values for your environment before applying.
+#
+# Notes:
+#   • The AluaPathConfig resource defines preferred storage paths for the
+#     specified Kubernetes node and StorageClass.
+#   • nodeId identifies the Kubernetes node to which the ALUA path
+#     configuration applies.
+#   • preferredPaths specifies the storage port(s) preferred for optimized
+#     I/O operations.
+#   • Multiple preferred storage ports can be specified when applicable.
+#   • storageClass identifies the StorageClass associated with this
+#     ALUA path configuration.
+#   • storageSerial identifies the target Hitachi storage system.
+#   • Ensure that the preferred paths are correctly zoned and accessible
+#     from the specified Kubernetes node.
+#
+# Resource flow:
+#   Stretched-secret --> Stretched-sc--> Stretched-pvc --> Stretched-pod-sample --> aluapathconfig-sample
+#
+# =============================================================================
+
+apiVersion: csi.hitachi.com/v1
+kind: AluaPathConfig
+
+metadata:
+  # Unique name of the ALUA path configuration resource.
+  name: aluapathconfig-sample
+
+  # Kubernetes namespace in which the AluaPathConfig resource is created.
+  namespace: default
+
+spec:
+  # ALUA configuration entries.
+  # Each entry defines preferred storage paths for a specific node,
+  # StorageClass, and Hitachi storage system.
+  aluaConfigs:
+
+    - # Kubernetes node identifier for which the ALUA configuration applies.
+      # Replace with the actual node ID.
+      nodeId: <NODE_ID>
+
+      # Preferred storage controller port(s) for optimized I/O operations.
+      # Specify the storage port IDs available to the Kubernetes node.
+      # Multiple preferred paths can be configured as separate list entries.
+      preferredPaths:
+        - <STORAGE_PORT_ID>
+
+      # StorageClass associated with this ALUA path configuration.
+      # Must match the StorageClass name defined in the cluster.
+      storageClass: <STORAGE_CLASS_NAME>
+
+      # Serial number of the target Hitachi storage system.
+      # Replace with the actual storage system serial number.
+      storageSerial: "<STORAGE_SERIAL_NUMBER>"

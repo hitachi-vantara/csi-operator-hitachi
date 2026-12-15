@@ -1,0 +1,240 @@
+# =============================================================================
+# Hitachi Storage Plug-in for Containers (HSPC) - HSPC custom resource
+# Kind: HSPC, Name: hspc
+# =============================================================================
+#
+# Purpose:
+#   Deploys an HSPC instance and overrides the default settings of its
+#   containers: images, image pull policy, arguments, environment variables
+#   and resources. Also disables telemetry.
+#
+# Prerequisites:
+#   1. The HSPC operator is installed (hspc-operator-namespace.yaml and
+#      hspc-operator.yaml in the operator directory).
+#   2. Only one HSPC instance, named "hspc", exists in the cluster.
+#   3. This is a reference manifest file and must be updated with applicable
+#      values for your environment.
+#      Before applying, set metadata.namespace to the namespace where HSPC
+#      is installed, and change the values as needed.
+#
+# Important:
+#   Recommened to Edit the HSPC rather applying directly.
+#   
+#
+# Notes:
+#   • Except for telemetry, every active value in this file is the default.
+#     Specify only the settings that you want to change; any setting that is
+#     omitted uses its default value.
+#   • The image settings are commented out. To use a different image (for
+#     example, from a private registry), uncomment them and set the image.
+#     An image can be specified by tag or by digest (SHA256):
+#       <registry>/<repository>/<image>:<tag>
+#       <registry>/<repository>/<image>@sha256:<digest>
+#   • Containers are matched by name. Each name must be the name of an
+#     existing container.
+#   • env: a variable that you specify replaces the default value of that
+#     variable; the other default variables are kept. Values must be
+#     strings, so enclose numbers and true/false in double quotes.
+#     Do not set CSI_ENDPOINT or KUBE_NODE_NAME. HSPC sets them.
+#   • args: the list replaces ALL default arguments of the container.
+#     Always specify the complete list, including --csi-address.
+#   • resources: specify both requests and limits.
+#   • "containers", "env" and "args" are lists. When you change an existing
+#     HSPC instance, keep all existing entries; an entry that is removed
+#     reverts to its default value.
+#   • After the HSPC instance is updated, the affected Pods are restarted
+#     with the new settings. Exception: after telemetry is disabled, the
+#     telemetry Pod must be restarted manually (see the Telemetry section).
+#
+# Resource flow:
+#   hspc-operator --> hspc (HSPC)* --> hspc-csi-controller (Deployment)
+#                                  --> hspc-csi-telemetry-controller
+#                                     (Deployment)
+#                                  --> hspc-csi-node (DaemonSet)
+#
+# =============================================================================
+
+apiVersion: csi.hitachi.com/v1
+kind: HSPC
+metadata:
+  # Name of the HSPC instance.
+  name: hspc
+  # Namespace where HSPC is installed.
+  # The operator sample (operator/hspc_v1_hspc.yaml) uses kube-system.
+  namespace: kube-system
+spec:
+  csiDriver:
+    # Deploys the HSPC CSI driver.
+    enable: true
+
+  # ---------------------------------------------------------------------------
+  # Controller: hspc-csi-controller (Deployment)
+  # Also used to set the image of the telemetry service, which runs in the
+  # hspc-csi-telemetry-controller Deployment (see the end of this section).
+  # ---------------------------------------------------------------------------
+  controller:
+    containers:
+      # -----------------------------------------------------------------------
+      # hspc-csi-driver
+      # -----------------------------------------------------------------------
+      - name: hspc-csi-driver
+
+        # (Optional) Image of the HSPC CSI driver, by tag or by digest.
+        # image: <registry>/<repository>/hspc-csi-driver:<tag>
+        # image: <registry>/<repository>/hspc-csi-driver@sha256:<digest>
+
+        # (Optional) Image pull policy.
+        # Values: IfNotPresent | Always | Never
+        # Default: IfNotPresent
+        # imagePullPolicy: IfNotPresent
+
+        env:
+          # If set to true, the TLS certificate of the storage system is
+          # checked in the HTTPS connection.
+          # Values: true | false
+          # Default: false
+          - name: SPC_VERIFY_CERTIFICATE
+            value: "false"
+
+          # Timezone for logging, for example Asia/Tokyo.
+          # Default: UTC
+          - name: TZ
+            value: "UTC"
+
+          # Number of LUNs supported.
+          # Range: 1 to 2048
+          # Default: 256
+          - name: SPC_LUN_MAX
+            value: "256"
+
+          # If set to true, a volume is mapped to all required ports in a
+          # single operation by using the bulk API. If set to false, the
+          # volume is mapped one port at a time by using individual API
+          # calls.
+          # Values: true | false
+          # Default: true
+          - name: IS_BULK_MAPPING_MODE_ENABLED
+            value: "true"
+
+          # Delay, in seconds, between retry attempts when checking the
+          # status of an SPC TI pair.
+          # Default: 5
+          - name: SPC_TI_PAIR_STATUS_RETRY_INTERVAL_SEC
+            value: "5"
+
+        # CPU and memory for the container.
+        # Default: requests cpu 1, memory 500Mi; limits cpu 4, memory 2Gi
+        resources:
+          requests:
+            cpu: "1"
+            memory: 500Mi
+          limits:
+            cpu: "4"
+            memory: 2Gi
+
+      # -----------------------------------------------------------------------
+      # csi-provisioner
+      # -----------------------------------------------------------------------
+      - name: csi-provisioner
+        # Arguments of the CSI provisioner. This list replaces all default
+        # arguments, so keep every argument and change only the value you
+        # need.
+        args:
+          # Socket of the CSI driver. Do not change.
+          - --csi-address=/csi/csi-controller.sock
+          # Timeout for each call to the CSI driver.
+          # Default: 400s
+          - --timeout=400s
+          # Log level. 0-2 for normal operation, 5 for debugging.
+          # Default: 5
+          - --v=5
+          # Number of volume create and delete operations processed in
+          # parallel.
+          # Default: 20
+          - --worker-threads=20
+          # Filesystem type used when the StorageClass does not specify
+          # csi.storage.k8s.io/fstype.
+          # Default: ext4
+          - --default-fstype=ext4
+
+      # -----------------------------------------------------------------------
+      # hspc-csi-telemetry-service (optional)
+      # -----------------------------------------------------------------------
+      # The telemetry service runs in the hspc-csi-telemetry-controller
+      # Deployment, but its image is set here, under spec.controller.
+      # To use a different image (for example, from a private registry),
+      # uncomment the following lines and set the image, by tag or by
+      # digest (use only one image line).
+      #
+      # - name: hspc-csi-telemetry-service
+      #   image: <registry>/<repository>/hspc-csi-telemetry-service:<tag>
+      #   image: <registry>/<repository>/hspc-csi-telemetry-service@sha256:<digest>
+      #   imagePullPolicy: IfNotPresent
+
+  # ---------------------------------------------------------------------------
+  # Node: hspc-csi-node (DaemonSet)
+  # ---------------------------------------------------------------------------
+  node:
+    containers:
+      # -----------------------------------------------------------------------
+      # hspc-csi-driver
+      # -----------------------------------------------------------------------
+      - name: hspc-csi-driver
+
+        # (Optional) Image of the HSPC CSI driver, by tag or by digest.
+        # Use the same image as the controller.
+        # image: <registry>/<repository>/hspc-csi-driver:<tag>
+        # image: <registry>/<repository>/hspc-csi-driver@sha256:<digest>
+
+        # (Optional) Image pull policy.
+        # Values: IfNotPresent | Always | Never
+        # Default: IfNotPresent
+        # imagePullPolicy: IfNotPresent
+
+        env:
+          # Timezone for logging, for example Asia/Tokyo.
+          # Default: UTC
+          - name: TZ
+            value: "UTC"
+
+          # Timeout, in seconds, for the NodeStageVolume operation.
+          # Default: 120
+          - name: SPC_NODE_STAGE_TIMEOUT_SEC
+            value: "120"
+
+          # Maximum number of concurrent node-side CSI operations that the
+          # driver processes on each node.
+          # Default: 40
+          - name: SPC_MAX_CONCURRENT_NODE_OPS
+            value: "40"
+
+        # CPU and memory for the container.
+        # Default: requests cpu 500m, memory 600Mi; limits cpu 5,
+        #          memory 6000Mi
+        resources:
+          requests:
+            cpu: 500m
+            memory: 600Mi
+          limits:
+            cpu: "5"
+            memory: 6000Mi
+
+  # ---------------------------------------------------------------------------
+  # Telemetry
+  # ---------------------------------------------------------------------------
+  telemetry:
+    # Key/value pairs merged into the telemetry ConfigMap
+    # (hspc-csi-telemetry-config). Values must be strings.
+    data:
+      # Sends telemetry data to Hitachi Vantara.
+      # Set to "false" to disable telemetry, for example in an air-gapped
+      # cluster or a cluster without outbound internet access.
+      # Values: "true" | "false"
+      # Default: "true"
+      #
+      # Note: Changing this value does not restart the telemetry Pod.
+      # After you disable telemetry, restart the telemetry Pod manually so
+      # that it stops sending telemetry data:
+      #   kubectl rollout restart deployment hspc-csi-telemetry-controller \
+      #     -n <Storage Plug-in for Containers-namespace>
+      awsEnabled: "false"
